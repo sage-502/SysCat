@@ -1,0 +1,27 @@
+# 빌드 결과물 (build.ps1 로 생성)
+dist/
+bin/
+obj/
+*.exe
+*.dll
+*.pdb
+
+# Visual Studio / IDE
+.vs/
+.vscode/
+.idea/
+*.suo
+*.user
+
+# 실행 중 생성되는 파일 (보통 %APPDATA%\SysCat 에 생기지만 혹시 모를 경우 대비)
+settings.ini
+*.tmp
+error.log
+
+# OS
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# 도구
+.claude/
