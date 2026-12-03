@@ -19,17 +19,17 @@ namespace SysCat
                 string path = Path.Combine(Settings.Dir, "error.log");
                 FileInfo fi = new FileInfo(path);
                 if (fi.Exists && fi.Length > 256 * 1024) fi.Delete();
-                File.AppendAllText(path, DateTime.Now.ToString("s") + " " + ex + Environment.NewLine);
+                File.AppendAllText(path, DateTime.Now.ToString("s") + " [" + Edition.Title + "] " + ex + Environment.NewLine);
             }
             catch (Exception) { }
         }
     }
 
-    /// <summary>HKCU\...\Run 에 등록(관리자 권한 불필요).</summary>
+    /// <summary>HKCU\...\Run 에 등록(관리자 권한 불필요). 항목 이름은 판마다 다르다(SysCat / SysCat.pixel).</summary>
     internal static class Autostart
     {
         const string Key = @"Software\Microsoft\Windows\CurrentVersion\Run";
-        const string ValueName = "SysCat";
+        const string ValueName = Edition.AutostartValue;
 
         static string Command { get { return "\"" + Application.ExecutablePath + "\""; } }
 

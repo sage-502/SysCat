@@ -22,7 +22,7 @@ namespace SysCat
             s = settings;
             apply = onApply;
 
-            Text = "SysCat 설정";
+            Text = Edition.Title + " 설정";
             Font = new Font("Segoe UI", 9f);
             AutoScaleMode = AutoScaleMode.Dpi;
             FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -213,7 +213,7 @@ namespace SysCat
             s.WalkStart = (int)walkThr.Value; s.RunStart = (int)runThr.Value;
             if (s.RunStart <= s.WalkStart)
             {
-                MessageBox.Show(this, "뛰기 기준은 걷기 기준보다 커야 합니다. 걷기 기준 + 5%로 맞춥니다.", "SysCat",
+                MessageBox.Show(this, "뛰기 기준은 걷기 기준보다 커야 합니다. 걷기 기준 + 5%로 맞춥니다.", Edition.Title,
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             s.EnableMem = enMem.Checked; s.MemHigh = (int)memThr.Value;
@@ -232,7 +232,7 @@ namespace SysCat
             catch (Exception ex)
             {
                 Log.Error(ex);
-                MessageBox.Show(this, "자동 실행 설정을 바꾸지 못했습니다: " + ex.Message, "SysCat",
+                MessageBox.Show(this, "자동 실행 설정을 바꾸지 못했습니다: " + ex.Message, Edition.Title,
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
             apply(s);

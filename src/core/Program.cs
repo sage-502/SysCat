@@ -4,7 +4,7 @@ using System.Runtime.Versioning;
 using System.Threading;
 using System.Windows.Forms;
 
-[assembly: AssemblyTitle("SysCat")]
+[assembly: AssemblyTitle(SysCat.Edition.Title)]
 [assembly: AssemblyProduct("SysCat")]
 [assembly: AssemblyDescription("시스템 상태를 보여주는 데스크톱 고양이")]
 [assembly: AssemblyVersion("1.0.0.0")]
@@ -15,8 +15,9 @@ namespace SysCat
 {
     internal static class Program
     {
-        const string MutexName = @"Local\SysCat.SingleInstance.6A1E2C57";
-        const string ShowEventName = @"Local\SysCat.Show.6A1E2C57";
+        // 판마다 다른 이름 (Smooth는 기존 SysCat과 같은 이름 → 같은 설정 파일을 쓰는 기존 SysCat.exe와 동시에 실행되지 않음)
+        const string MutexName = @"Local\SysCat" + Edition.InstanceTag + ".SingleInstance.6A1E2C57";
+        const string ShowEventName = @"Local\SysCat" + Edition.InstanceTag + ".Show.6A1E2C57";
 
         [STAThread]
         static int Main()
