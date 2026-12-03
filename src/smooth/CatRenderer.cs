@@ -59,6 +59,8 @@ namespace SysCat
         Bitmap mask; Graphics g;
         IntPtr memDC, dib, oldObj, bits;
         readonly SolidBrush brush = new SolidBrush(Color.White);
+        // 눈은 같은 마스크에 검정으로 칠한다: 알파는 그대로(머리 안쪽), 색 채널만 0 → Compose에서 흰 눈으로 바뀐다
+        readonly SolidBrush eyeBrush = new SolidBrush(Color.Black);
         readonly Pen pen;
 
         public int Width { get { return w; } }
@@ -112,7 +114,7 @@ namespace SysCat
         public void Dispose()
         {
             FreeSurfaces();
-            brush.Dispose(); pen.Dispose();
+            brush.Dispose(); eyeBrush.Dispose(); pen.Dispose();
         }
 
         /// <summary>들어 올릴 때 커서가 올 지점(목덜미, 디자인 좌표 36,7). 창 기준 픽셀.</summary>
@@ -338,6 +340,13 @@ namespace SysCat
                     {
                         int a = row[x * 4 + 3];
                         int o = 0;
+                        // 눈: 마스크의 색 채널이 알파보다 작은 만큼 흰색을 섞는다
+                        int pr = fr, pg = fgc, pb = fb;
+                        if (a > 0)
+                        {
+                            int e = 255 - row[x * 4 + 2] * 255 / a;
+                            if (e > 0) { pr = fr + (255 - fr) * e / 255; pg = fgc + (255 - fgc) * e / 255; pb = fb + (255 - fb) * e / 255; }
+                        }
                         if (outline && a < 255)
                         {
                             int y0 = y > 0 ? y - 1 : 0, y1 = y < h - 1 ? y + 1 : h - 1;
@@ -354,9 +363,9 @@ namespace SysCat
                         }
                         int oa = o * oaMax / 255 * (255 - a) / 255;
                         int A = a + oa;
-                        int R = (fr * a + or_ * oa) / 255;
-                        int G = (fgc * a + og * oa) / 255;
-                        int B = (fb * a + ob * oa) / 255;
+                        int R = (pr * a + or_ * oa) / 255;
+                        int G = (pg * a + og * oa) / 255;
+                        int B = (pb * a + ob * oa) / 255;
                         drow[x] = (uint)((A << 24) | (R << 16) | (G << 8) | B);
                     }
                 }
@@ -414,8 +423,10 @@ namespace SysCat
             g.DrawBezier(pen, a, b, c, d);
         }
 
-        /// <summary>둥근 머리 + 삼각형 귀. 왼쪽을 바라본다.</summary>
-        void Head(float cx, float cy, float r, float tilt, float earFlat)
+        enum Eyes { Side, Front, Half, Closed }
+
+        /// <summary>둥근 머리 + 삼각형 귀 + 흰 타원 눈. 왼쪽을 바라본다(눈이 얼굴 왼쪽으로 모임).</summary>
+        void Head(float cx, float cy, float r, float tilt, float earFlat, Eyes eyes)
         {
             GraphicsState st = g.Save();
             g.TranslateTransform(cx, cy);
@@ -423,6 +434,16 @@ namespace SysCat
             g.FillEllipse(brush, -r, -r * 0.92f, r * 2f, r * 1.84f);
             Ear(-1, r, earFlat);
             Ear(1, r, earFlat);
+            float rx = 0.117f * r, ry = 0.178f * r, y = 0.01f * r;
+            float x1 = -0.42f * r, x2 = 0.18f * r;
+            switch (eyes)
+            {
+                case Eyes.Front: x1 = -0.31f * r; x2 = 0.31f * r; y = 0.05f * r; break;
+                case Eyes.Half: ry *= 0.5f; y += 0.07f * r; break;                     // 힘없이 반쯤 감은 눈
+                case Eyes.Closed: rx *= 1.25f; ry = 0.05f * r; y += 0.06f * r; break;  // 감은 눈: 가는 선
+            }
+            g.FillEllipse(eyeBrush, x1 - rx, y - ry, rx * 2f, ry * 2f);
+            g.FillEllipse(eyeBrush, x2 - rx, y - ry, rx * 2f, ry * 2f);
             g.Restore(st);
         }
 
@@ -451,7 +472,7 @@ namespace SysCat
             RE(31.5f, 42f, 6f, 11f, -12f);  // 가슴
             E(29.5f, 56.3f, 3.3f, 1.9f);    // 앞발
             E(34.8f, 56.6f, 3.1f, 1.7f);
-            Head(30f, 25.5f, 9f, p.Head, 0f);
+            Head(30f, 25.5f, 9f, p.Head, 0f, Eyes.Side);
         }
 
         void DrawStretch(Pose p)
@@ -466,7 +487,7 @@ namespace SysCat
             E(25f, 51f, 6.2f, 5f);                     // 가슴(낮게)
             Line(25f, 55.5f, 12f - 3f * a, 56.3f, 4.2f); // 앞다리 쭉
             Line(24f, 56f, 15f - 3f * a, 56.6f, 3.8f);
-            Head(18f - a, 45f + a, 8f, -8f, 0.1f);
+            Head(18f - a, 45f + a, 8f, -8f, 0.1f, Eyes.Closed);   // 기지개 켤 때는 눈을 질끈
         }
 
         void DrawSleep(Pose p)
@@ -474,7 +495,7 @@ namespace SysCat
             float b = p.Breath;
             Curve(P(52, 55), P(51, 58), P(30, 58.3f), P(19, 56.3f), 3.4f); // 몸을 감싼 꼬리
             E(37f, 50.5f - b * 0.35f, 16f, 7.5f + b * 0.45f);
-            Head(24.5f, 49.2f - b * 0.3f, 7f, -18f, 0.3f);
+            Head(24.5f, 49.2f - b * 0.3f, 7f, -18f, 0.3f, Eyes.Closed);
         }
 
         void DrawWeak(Pose p)
@@ -482,7 +503,7 @@ namespace SysCat
             float b = p.Breath;
             Curve(P(49, 54), P(52, 57.8f), P(40, 58), P(31, 57), 3f);
             E(38f, 50.5f - b * 0.3f, 12.5f, 7.5f + b * 0.35f);
-            Head(27f, 48.5f + b * 0.4f, 7.4f, 28f, 0.85f); // 고개 푹, 귀 납작
+            Head(27f, 48.5f + b * 0.4f, 7.4f, 28f, 0.85f, Eyes.Half); // 고개 푹, 귀 납작
         }
 
         void DrawFlop(Pose p)
@@ -491,7 +512,7 @@ namespace SysCat
             Line(52f, 56f, 62f, 57f, 3.2f);   // 뒷다리 늘어짐
             E(37.5f, 53f, 18f, 5f);           // 납작한 몸
             Line(22f, 56.4f, 9f, 57f, 3.2f);  // 앞발 쭉
-            Head(16.5f, 52f, 6.6f, -6f, 0.35f);
+            Head(16.5f, 52f, 6.6f, -6f, 0.35f, Eyes.Closed);
         }
 
         void DrawRun(Pose p)
@@ -505,7 +526,7 @@ namespace SysCat
             Leg(44f, 45f + by, -s * 38f);
             Leg(47f, 45.5f + by, (float)Math.Sin(ph + Math.PI + 0.9) * 38f);
             RE(37f, 43f + by, 14f, 6.6f, s * 5f);
-            Head(22.5f, 36f + by * 0.6f, 7.5f, -4f + s * 3f, 0.15f);
+            Head(22.5f, 36f + by * 0.6f, 7.5f, -4f + s * 3f, 0.15f, Eyes.Side);
         }
 
         /// <summary>제자리 걷기: 대각선 다리가 짝을 이뤄 번갈아 딛고, 꼬리는 세워서 살랑거린다.</summary>
@@ -520,7 +541,7 @@ namespace SysCat
             RE(37f, 44f + bob, 13.5f, 6.8f, 0f);
             WalkLeg(29f, 47f + bob, ph);              // 앞다리(가까운 쪽)
             WalkLeg(44f, 46.5f + bob, ph + Math.PI);  // 뒷다리(가까운 쪽)
-            Head(23f, 35f + bob * 0.5f, 7.5f, -2f, 0.1f);
+            Head(23f, 35f + bob * 0.5f, 7.5f, -2f, 0.1f, Eyes.Side);
         }
 
         void WalkLeg(float hx, float hy, double phase)
@@ -557,7 +578,7 @@ namespace SysCat
             E(37f, 33f, 7.6f, 12f);
             Line(33f, 25f, 31f + s * 0.5f, 33f, 3f);
             Line(40.5f, 25f, 42.5f + s * 0.5f, 33f, 3f);
-            Head(36f, 15.5f, 8.2f, s * 4f, 0.25f);
+            Head(36f, 15.5f, 8.2f, s * 4f, 0.25f, Eyes.Front);
             g.Restore(st);
         }
     }

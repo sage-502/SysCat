@@ -99,7 +99,7 @@ namespace SysCat
             LastFrame = f; LastDy = dy;
             int fa = fill.ToArgb(), oa = outlineColor.ToArgb();
             if (keyValid && f == lastFrame && dy == lastDy && fa == lastFill && oa == lastOut && outline == lastOutline) return false;
-            Draw(Frames[f], dy, fill, outlineColor, outline);
+            Draw(Frames[f], EyeMasks[f], dy, fill, outlineColor, outline);
             lastFrame = f; lastDy = dy; lastFill = fa; lastOut = oa; lastOutline = outline; keyValid = true;
             return true;
         }
@@ -203,16 +203,18 @@ namespace SysCat
 
         // ------------------------------------------------------------------ 그리기
 
-        /// <summary>마스크 → (외곽선) → 색 입히기 → n배 확대. 논리 행 하나를 화면 n행으로 복사한다.</summary>
-        unsafe void Draw(ulong[] m, int dy, Color fill, Color oc, bool outline)
+        /// <summary>마스크 → (외곽선) → 색 입히기(눈은 흰색) → n배 확대. 논리 행 하나를 화면 n행으로 복사한다.</summary>
+        unsafe void Draw(ulong[] m, ulong[] eyes, int dy, Color fill, Color oc, bool outline)
         {
             uint fc = Premul(fill.A, fill);
             uint occ = Premul(oc.A, oc);
+            uint ec = Premul(fill.A, Color.White);
             uint* dst = (uint*)bits;
             for (int y = 0; y < LH; y++)
             {
                 int sy = y - dy;
                 ulong fr = Row(m, sy);
+                ulong er = Row(eyes, sy) & fr;
                 ulong orow = 0;
                 if (outline)
                 {
@@ -224,7 +226,7 @@ namespace SysCat
                 for (int x = 0; x < LW; x++)
                 {
                     ulong bit = 1UL << x;
-                    uint c = (fr & bit) != 0 ? fc : ((orow & bit) != 0 ? occ : 0u);
+                    uint c = (fr & bit) != 0 ? ((er & bit) != 0 ? ec : fc) : ((orow & bit) != 0 ? occ : 0u);
                     uint* p = line + x * n;
                     for (int i = 0; i < n; i++) p[i] = c;
                 }
@@ -257,7 +259,7 @@ namespace SysCat
         {
             using (CatRenderer r = new CatRenderer(0.01f))
             {
-                r.Draw(Frames[FSit + 2], 0, fill, OutlineFor(fill), true);
+                r.Draw(Frames[FSit + 2], EyeMasks[FSit + 2], 0, fill, OutlineFor(fill), true);
                 using (Bitmap src = new Bitmap(r.w, r.h, r.w * 4, System.Drawing.Imaging.PixelFormat.Format32bppPArgb, r.bits))
                 using (Bitmap ico = src.Clone(new Rectangle(3, 5, 28, 28), System.Drawing.Imaging.PixelFormat.Format32bppArgb))
                     return ico.GetHicon();
@@ -410,11 +412,20 @@ namespace SysCat
         };
 
         // 정적 필드는 선언 순서대로 초기화되므로 부품 그림 뒤에 둔다
+        static readonly ulong[][] EyeMasks = new ulong[FrameCount][];   // 프레임별 눈(흰색) 마스크, Build가 채운다
         static readonly ulong[][] Frames = Build();
 
         sealed class M
         {
             public readonly ulong[] R = new ulong[LH];
+            public readonly ulong[] E = new ulong[LH];   // 눈
+            /// <summary>눈: (x,y)부터 w x h 칸 (뜬 눈 1x2, 감은 눈 2x1, 지친 눈 1x1).</summary>
+            public void Eye(int x, int y, int w, int h)
+            {
+                for (int yy = y; yy < y + h; yy++)
+                    for (int xx = x; xx < x + w; xx++)
+                        if (xx + 1 >= 0 && xx + 1 < LW && yy >= 0 && yy < LH) E[yy] |= 1UL << (xx + 1);
+            }
             public void Set(int x, int y)
             {
                 x += 1; // 왼쪽 외곽선 여백
@@ -458,19 +469,21 @@ namespace SysCat
                 M m = new M(); SitBase(m, Head);
                 int l = i - 2;
                 m.Path(2, 22, 30, 25, 30, 26, 28, 27 + l / 2, 25, 27 + l, 22, 26 + l, 20);
-                f[FSit + i] = m.R;
+                SitEyes(m, 13);
+                Store(f, FSit + i, m);
             }
-            { M m = new M(); SitBase(m, HeadTilt); m.Path(2, 22, 30, 25, 30, 26, 28, 27, 25, 27, 22, 26, 20); f[FTilt] = m.R; }
+            { M m = new M(); SitBase(m, HeadTilt); m.Path(2, 22, 30, 25, 30, 26, 28, 27, 25, 27, 22, 26, 20); m.Eye(10, 14, 1, 2); m.Eye(13, 13, 1, 2); Store(f, FTilt, m); }
             // 꼬리 세움 (기쁨)
             for (int i = 0; i < 3; i++)
             {
                 M m = new M(); SitBase(m, Head);
                 int s = i - 1;
                 m.Path(2, 23, 29, 25, 28, 26, 25, 26, 22, 26 + s, 19, 25 + 2 * s, 17);
-                f[FUp + i] = m.R;
+                SitEyes(m, 13);
+                Store(f, FUp + i, m);
             }
-            f[FSquash] = Squash(false);
-            f[FSquashUp] = Squash(true);
+            Store(f, FSquash, Squash(false));
+            Store(f, FSquashUp, Squash(true));
 
             // 기지개: 0 = 몸을 낮추며 앞발을 내밂, 1 = 끝까지
             {
@@ -479,13 +492,15 @@ namespace SysCat
                 m.Art(Head, 3, 20);
                 m.Path(2, 12, 30, 2, 30);
                 m.Path(2, 26, 26, 28, 23, 28, 19, 27, 17);
-                f[FStretch] = m.R;
+                m.Eye(5, 25, 2, 1); m.Eye(9, 25, 2, 1);      // 기지개 켤 때는 눈을 질끈
+                Store(f, FStretch, m);
             }
             {
                 M m = new M();
                 m.Art(Stretch, 2, 19);
                 m.Path(2, 27, 20, 29, 17, 29, 13, 28, 11);
-                f[FStretch + 1] = m.R;
+                m.Eye(5, 26, 2, 1); m.Eye(9, 26, 2, 1);
+                Store(f, FStretch + 1, m);
             }
 
             // 걷기 4장: 0: 대각선 쌍 A 앞/B 뒤, 1: A 지탱·B 들어 옮김, 2: A 뒤/B 앞, 3: B 지탱·A 들어 옮김
@@ -500,7 +515,8 @@ namespace SysCat
                 Leg(m, 10, 25 + y, a, liftA[i]); Leg(m, 19, 25 + y, b, liftB[i]);   // 가까운 쪽 (앞=A, 뒤=B)
                 int sw = i == 1 ? 1 : (i == 3 ? -1 : 0);
                 m.Path(2, 24, 22, 26, 20, 27, 17, 26 + sw, 14);
-                f[FWalk + i] = m.R;
+                m.Eye(5, 17 + y, 1, 2);                      // 옆모습은 눈 하나
+                Store(f, FWalk + i, m);
             }
 
             // 뛰기 4장 (갤럽): 쭉 뻗음 → 앞발 착지 → 모음 → 뒷발 차기
@@ -520,7 +536,8 @@ namespace SysCat
                 RunLeg(m, 10, 26, r[0]); RunLeg(m, 19, 26, r[2]);
                 int tw = i % 2 == 0 ? 0 : -1;
                 m.Path(2, 24, 22, 27, 21, 29, 20 + tw, 30, 20 + tw);
-                f[FRun + i] = m.R;
+                m.Eye(4, 18, 1, 2);
+                Store(f, FRun + i, m);
             }
 
             // 잠 2장 (숨을 들이쉬면 등이 1px 오른다)
@@ -529,7 +546,8 @@ namespace SysCat
                 M m = new M();
                 m.Art(Sleep, 6, 24);
                 if (i == 1) m.Path(1, 17, 24, 22, 24);
-                f[FSleep + i] = m.R;
+                m.Eye(8, 28, 2, 1); m.Eye(11, 28, 2, 1);     // 감은 눈
+                Store(f, FSleep + i, m);
             }
             // 웅크림 2장 (한숨: 등이 부풂)
             for (int i = 0; i < 2; i++)
@@ -539,7 +557,8 @@ namespace SysCat
                 if (i == 1) m.Path(1, 18, 22, 21, 22);
                 m.Art(HeadDown, 3, 25);
                 m.Path(2, 26, 30, 29, 30);                   // 바닥에 늘어뜨린 꼬리
-                f[FWeak + i] = m.R;
+                m.Eye(6, 28, 1, 1); m.Eye(9, 28, 1, 1);      // 힘없는 눈
+                Store(f, FWeak + i, m);
             }
             // 늘어짐: 옆으로 누워 다리를 뻗음 + 꼬리 경련
             for (int i = 0; i < 3; i++)
@@ -549,7 +568,8 @@ namespace SysCat
                 m.Art(HeadSide, 0, 23);
                 m.Path(2, 26, 30, 30, 30);                   // 뒷다리
                 m.Path(2, 27, 26, 29, 25, 30, 24 - i);       // 꼬리
-                f[FFlop + i] = m.R;
+                m.Eye(2, 27, 2, 1);                          // 옆모습, 감은 눈
+                Store(f, FFlop + i, m);
             }
             // 들림 (정수리를 잡혀 대롱대롱): 흔들림 -1, 0, +1
             for (int i = 0; i < 3; i++)
@@ -561,7 +581,8 @@ namespace SysCat
                 m.Line(10, 10, 9 + s, 16, 2); m.Line(19, 10, 19 + s, 16, 2);   // 앞다리
                 m.Line(12, 18, 11 + s, 23, 2); m.Line(17, 18, 17 + s, 23, 2);  // 뒷다리
                 m.Path(2, 15, 20, 15, 24, 16 + s, 27, 17 + 2 * s, 29);        // 꼬리
-                f[FLift + i] = m.R;
+                m.Eye(13, 4, 1, 2); m.Eye(18, 4, 1, 2);      // 정면
+                Store(f, FLift + i, m);
             }
             return f;
         }
@@ -572,7 +593,11 @@ namespace SysCat
             m.Art(head, 7, 9);
         }
 
-        static ulong[] Squash(bool tailUp)
+        static void Store(ulong[][] f, int i, M m) { f[i] = m.R; EyeMasks[i] = m.E; }
+
+        static void SitEyes(M m, int y) { m.Eye(10, y, 1, 2); m.Eye(13, y, 1, 2); }   // 얼굴 왼쪽으로 모인 두 눈
+
+        static M Squash(bool tailUp)
         {
             M m = new M();
             // 앉은 몸에서 두 행을 빼고 옆으로 1px씩 넓힌다(바닥은 그대로)
@@ -588,7 +613,8 @@ namespace SysCat
             m.Art(Head, 7, 11);
             if (tailUp) m.Path(2, 23, 30, 25, 29, 26, 26, 26, 23, 25, 21);
             else m.Path(2, 23, 30, 26, 30, 27, 28, 28, 26, 28, 24);
-            return m.R;
+            SitEyes(m, 15);
+            return m;
         }
 
         static void Leg(M m, int hx, int hy, int swing, int lift)
