@@ -25,9 +25,8 @@ namespace SysCat
         SettingsForm settingsForm;
 
         readonly Stopwatch clock = Stopwatch.StartNew();
-        readonly Random rng = new Random();
-        double lastReal, animT, lastDtAnim;
-        double gaitPhase, gaitSpeed;   // 걷기/뛰기 위상(0..1)과 현재 속도(0..1, 목표값으로 서서히 이동)
+        readonly Animator anim = new Animator();
+        double lastReal;
         float dpiScale = 1f;
 
         bool userHidden, fullscreenHidden, mouseInside, started;
@@ -35,17 +34,11 @@ namespace SysCat
         Point pressCursor, pressWin;
         int posX, posY;
 
-        enum Seq { None, Drop, Happy, Stretch, Wag, Tilt, Twitch, Sigh }
-        Seq seq = Seq.None;
-        double seqStart, seqLen, nextEvent, lastStretch = -1e9;
-        Motion motion = Motion.Idle;
-
         Color colFrom, colTo, colCur;
         Color outFrom, outCur;   // 외곽선도 채우기 색과 함께 서서히 바뀐다
         double colStart = -1e9;
         const double ColorBlendMs = 700;
 
-        FrameKey lastKey; bool keyValid;
         Snapshot lastSnap; bool haveSnap;
         string lastTipText;
 
@@ -113,7 +106,7 @@ namespace SysCat
             base.OnShown(e);
             started = true;
             lastReal = clock.Elapsed.TotalMilliseconds;
-            nextEvent = animT + 2500;
+            anim.Start();
             MonitorTick();
             monTimer.Start();
             KickAnim();
@@ -213,11 +206,10 @@ namespace SysCat
                 tip.Hide(this);
                 tipShown = false;
                 tip.Active = false;
-                if (seq != Seq.None) seq = Seq.None;
-                // 목덜미(디자인 좌표 36,7)가 커서에 오도록 들어 올린다
-                float k = ScaleFor(cfg.Size);
+                anim.CancelSequence();
+                // 렌더러가 정한 잡는 지점(목덜미)이 커서에 오도록 들어 올린다
                 pressCursor = c;
-                pressWin = new Point(c.X - (int)(1 + 36 * k), c.Y - (int)(1 + 7 * k));
+                pressWin = new Point(c.X - renderer.GrabX, c.Y - renderer.GrabY);
             }
             MoveWindowTo(pressWin.X + (c.X - pressCursor.X), pressWin.Y + (c.Y - pressCursor.Y));
             KickAnim();
@@ -253,7 +245,7 @@ namespace SysCat
             MoveWindowTo(posX, posY);
             cfg.PosX = posX; cfg.PosY = posY;
             cfg.Save();
-            StartSeq(Seq.Drop, 380);
+            anim.StartDrop();
             KickAnim();
         }
 
@@ -315,7 +307,7 @@ namespace SysCat
             if (show && !Visible)
             {
                 Show();
-                keyValid = false;
+                renderer.Invalidate();
                 lastReal = clock.Elapsed.TotalMilliseconds;
                 KickAnim();
             }
@@ -404,7 +396,7 @@ namespace SysCat
             if (!cfg.HideFullscreen && fullscreenHidden) { fullscreenHidden = false; UpdateVisibility(); }
             engine.Resolve(cfg);
             cfg.Save();
-            keyValid = false;
+            renderer.Invalidate();
             ApplyEngineState(false);
             lastTipText = null;
         }
@@ -441,18 +433,8 @@ namespace SysCat
 
         void ApplyEngineState(bool chargeStarted)
         {
-            Motion m = engine.Motion;
-            if (m != motion)
-            {
-                // 걷기↔뛰기 전환 시 속도가 이어지도록: 가장 빠른 걷기 → 가장 느린 뛰기, 그 반대도 마찬가지
-                if (motion == Motion.Walk && m == Motion.Run) gaitSpeed = 0;
-                else if (motion == Motion.Run && m == Motion.Walk) gaitSpeed = 1;
-                else if (m == Motion.Walk || m == Motion.Run) gaitSpeed = engine.GaitSpeed(cfg);
-                motion = m;
-                if (seq != Seq.Drop && seq != Seq.Happy) seq = Seq.None;
-                nextEvent = animT + 1000 + rng.NextDouble() * 2000;
-            }
-            if (chargeStarted && cfg.EnableCharge && !dragging) StartSeq(Seq.Happy, 2600);
+            anim.SetMotion(engine.Motion, engine.GaitSpeed(cfg));
+            if (chargeStarted && cfg.EnableCharge && !dragging) anim.StartHappy();
             SetTargetColor(ColorFor(engine.Color));
             KickAnim();
         }
@@ -497,7 +479,7 @@ namespace SysCat
             Rectangle wa = Screen.FromPoint(Cursor.Position).WorkingArea;
             Rectangle sb = Screen.FromPoint(Cursor.Position).Bounds;
             int x = posX + renderer.Width / 2 - sz.Width / 2;
-            int y = posY + (int)(8 * ScaleFor(cfg.Size)) - sz.Height - 4;
+            int y = posY + renderer.TipTop - sz.Height - 4;
             if (y < sb.Top) y = posY + renderer.Height + 4;
             if (x + sz.Width > wa.Right) x = wa.Right - sz.Width;
             if (x < wa.Left) x = wa.Left;
@@ -546,38 +528,6 @@ namespace SysCat
             if (Visible) AnimTick();
         }
 
-        void StartSeq(Seq s, double len)
-        {
-            seq = s;
-            seqStart = animT;
-            seqLen = len;
-        }
-
-        void EndSeq()
-        {
-            seq = Seq.None;
-            double gapMin = 3500, gapMax = 8000;
-            if (motion == Motion.Weak) { gapMin = 5000; gapMax = 9000; }
-            else if (motion == Motion.Flop) { gapMin = 4000; gapMax = 9000; }
-            nextEvent = animT + gapMin + rng.NextDouble() * (gapMax - gapMin);
-        }
-
-        void PickEvent()
-        {
-            switch (motion)
-            {
-                case Motion.Idle:
-                    double r = rng.NextDouble();
-                    if (animT - lastStretch > 40000 && r < 0.2) { StartSeq(Seq.Stretch, 2600); lastStretch = animT; }
-                    else if (r < 0.78) StartSeq(Seq.Wag, 1800 + rng.NextDouble() * 1800);
-                    else StartSeq(Seq.Tilt, 1600);
-                    break;
-                case Motion.Weak: StartSeq(Seq.Sigh, 1800); break;
-                case Motion.Flop: StartSeq(Seq.Twitch, 900); break;
-                default: nextEvent = double.MaxValue; break;
-            }
-        }
-
         void AnimTick()
         {
             if (!Visible) { animTimer.Stop(); return; }
@@ -587,143 +537,24 @@ namespace SysCat
             if (dt < 0 || dt > 250) dt = 250;
             lastReal = real;
             double speed = cfg.AnimSpeed / 100.0;
-            lastDtAnim = dt * speed;
-            animT += lastDtAnim;
+            anim.Advance(dt * speed);
 
-            int interval;
-            Pose p = ComputePose(speed, out interval);
+            AnimState st = anim.Step(dragging, engine.GaitSpeed(cfg), speed);
+            int interval = int.MaxValue;   // 색 전환 중이면 ColorAt이 40ms 이하로 줄인다
             Color c = ColorAt(real, ref interval);
-            Present(p, c);
+            int frameMs;
+            if (renderer.Frame(st, c, outCur, cfg.Outline, out frameMs))
+            {
+                renderer.Present(Handle, posX, posY);
+                FramesRendered++;
+            }
+            if (frameMs == 0) frameMs = anim.WaitUntilEvent(speed);   // 정지 자세: 다음 행동까지 다시 그리지 않음
+            if (frameMs < interval) interval = frameMs;
 
             if (interval < 16) interval = 16;
             if (interval > 2000) interval = 2000;
             animTimer.Interval = interval;
             if (!animTimer.Enabled) animTimer.Start();
-        }
-
-        static int Clamp(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
-
-        int WaitUntilEvent(double speed)
-        {
-            double ms = (nextEvent - animT) / speed;
-            if (ms < 50) ms = 50;
-            if (ms > 2000) ms = 2000;
-            return (int)ms;
-        }
-
-        Pose ComputePose(double speed, out int interval)
-        {
-            Pose p = new Pose();
-            double t = animT;
-
-            if (dragging)
-            {
-                p.Kind = PoseKind.Lifted;
-                p.Tail = (float)Math.Sin(t / 1100.0 * 2 * Math.PI);
-                interval = 50;
-                return p;
-            }
-
-            if (seq != Seq.None && t >= seqStart + seqLen) EndSeq();
-            if (seq == Seq.None && t >= nextEvent) PickEvent();
-            double el = t - seqStart;
-            double f = seq != Seq.None ? el / seqLen : 0;
-
-            if (seq == Seq.Drop)
-            {
-                if (el < 110) { double q = el / 110; p.OffsetY = (float)(-8 * (1 - q * q)); }
-                else { double q = Math.Min(1, (el - 110) / (seqLen - 110)); p.Squash = (float)((1 - q) * (1 - q)); }
-                interval = 30;
-                return p;
-            }
-            if (seq == Seq.Happy) { interval = 30; return HappyPose(el); }
-
-            switch (motion)
-            {
-                case Motion.Walk:
-                case Motion.Run:
-                {
-                    // 속도는 CPU 평균에 비례하는 목표값을 향해 약 1.2초에 걸쳐 부드럽게 이동
-                    double target = engine.GaitSpeed(cfg);
-                    gaitSpeed += (target - gaitSpeed) * Math.Min(1.0, lastDtAnim / 1200.0);
-                    bool run = motion == Motion.Run;
-                    double period = run ? 560 - 260 * gaitSpeed      // 뛰기: 한 걸음 560ms → 300ms
-                                        : 1400 - 700 * gaitSpeed;    // 걷기: 1400ms → 700ms
-                    gaitPhase = (gaitPhase + lastDtAnim / period) % 1.0; // 위상 누적: 속도가 바뀌어도 끊기지 않음
-                    p.Kind = run ? PoseKind.Run : PoseKind.Walk;
-                    p.Tail = (float)gaitPhase;
-                    double realMs = period / speed;
-                    interval = run ? Clamp((int)(realMs / 6), 45, 70)    // 한 걸음당 약 6프레임
-                                   : Clamp((int)(realMs / 10), 70, 110); // 한 걸음당 약 10프레임
-                    return p;
-                }
-
-                case Motion.Sleep:
-                    p.Kind = PoseKind.Sleep;
-                    p.Breath = (float)((1 - Math.Cos(t / 4200 * 2 * Math.PI)) / 2);
-                    interval = 250;
-                    return p;
-
-                case Motion.Weak:
-                    p.Kind = PoseKind.Weak;
-                    if (seq == Seq.Sigh) { p.Breath = (float)Math.Sin(Math.PI * f); interval = 100; }
-                    else interval = WaitUntilEvent(speed);
-                    return p;
-
-                case Motion.Flop:
-                    p.Kind = PoseKind.Flop;
-                    if (seq == Seq.Twitch) { p.Tail = (float)Math.Abs(Math.Sin(2 * Math.PI * f)); interval = 80; }
-                    else interval = WaitUntilEvent(speed);
-                    return p;
-            }
-
-            // 평상시: 앉아 있다가 가끔 꼬리 흔들기 / 고개 갸웃 / 기지개
-            p.Kind = PoseKind.Sit;
-            switch (seq)
-            {
-                case Seq.Wag:
-                    p.Tail = (float)(Math.Sin(el / 650 * 2 * Math.PI) * Math.Sin(Math.PI * f));
-                    interval = 80;
-                    break;
-                case Seq.Tilt:
-                    p.Head = (float)(Math.Sin(Math.PI * f) * 12);
-                    interval = 90;
-                    break;
-                case Seq.Stretch:
-                    double a = el < 450 ? el / 450 : (el > seqLen - 450 ? (seqLen - el) / 450 : 1);
-                    a = a * a * (3 - 2 * a);
-                    if (a > 0.08) { p.Kind = PoseKind.Stretch; p.Amount = (float)a; }
-                    interval = 60;
-                    break;
-                default:
-                    interval = WaitUntilEvent(speed); // 정지 상태: 다시 그리지 않음
-                    break;
-            }
-            return p;
-        }
-
-        Pose HappyPose(double ms)
-        {
-            Pose p = new Pose();
-            if (ms < 1200)
-            {
-                double a = ms < 350 ? ms / 350 : (ms > 950 ? (1200 - ms) / 250 : 1);
-                if (a > 0.08) { p.Kind = PoseKind.Stretch; p.Amount = (float)a; }
-                else { p.Kind = PoseKind.Sit; p.TailUp = true; }
-            }
-            else if (ms < 2100)
-            {
-                double f = ((ms - 1200) % 450) / 450;
-                p.Kind = PoseKind.Sit; p.TailUp = true;
-                p.OffsetY = (float)(-Math.Sin(Math.PI * f) * 7);
-                if (f > 0.88) p.Squash = (float)((f - 0.88) / 0.12 * 0.5);
-            }
-            else
-            {
-                p.Kind = PoseKind.Sit; p.TailUp = true;
-                p.Tail = (float)(Math.Sin((ms - 2100) / 120 * Math.PI) * 0.5);
-            }
-            return p;
         }
 
         Color ColorAt(double real, ref int interval)
@@ -749,17 +580,6 @@ namespace SysCat
                 (int)(a.R + (b.R - a.R) * f),
                 (int)(a.G + (b.G - a.G) * f),
                 (int)(a.B + (b.B - a.B) * f));
-        }
-
-        void Present(Pose p, Color c)
-        {
-            FrameKey k = FrameKey.From(p, c);
-            if (keyValid && k.Same(lastKey)) return;   // 변화가 없으면 화면 갱신 안 함
-            renderer.Render(p, c, outCur, cfg.Outline);
-            renderer.Present(Handle, posX, posY);
-            lastKey = k;
-            keyValid = true;
-            FramesRendered++;
         }
     }
 }

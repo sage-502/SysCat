@@ -115,6 +115,150 @@ namespace SysCat
             brush.Dispose(); pen.Dispose();
         }
 
+        /// <summary>들어 올릴 때 커서가 올 지점(목덜미, 디자인 좌표 36,7). 창 기준 픽셀.</summary>
+        public int GrabX { get { return (int)(1 + 36 * k); } }
+        public int GrabY { get { return (int)(1 + 7 * k); } }
+        /// <summary>툴팁을 붙일 머리 위쪽 기준선(창 위쪽에서의 픽셀 거리).</summary>
+        public int TipTop { get { return (int)(8 * k); } }
+
+        // ------------------------------------------------------------------ 동작 → 자세
+
+        FrameKey lastKey; bool keyValid;
+        internal Pose LastPose;   // 마지막으로 계산한 자세(회귀 테스트용)
+
+        /// <summary>다음 Frame에서 반드시 다시 그리게 한다(크기 변경, 다시 보이기 등).</summary>
+        public void Invalidate() { keyValid = false; }
+
+        /// <summary>
+        /// 코어가 정한 동작을 자세로 옮겨 그린다. 이전 프레임과 같으면 그리지 않고 false.
+        /// interval: 이 동작에 맞는 다음 프레임 간격(실제 ms). 0이면 정지 자세(다음 행동까지 기다림).
+        /// </summary>
+        public bool Frame(AnimState a, Color fill, Color outlineColor, bool outline, out int interval)
+        {
+            Pose p = PoseFor(a, out interval);
+            LastPose = p;
+            FrameKey key = FrameKey.From(p, fill);
+            if (keyValid && key.Same(lastKey)) return false;   // 변화가 없으면 화면 갱신 안 함
+            Render(p, fill, outlineColor, outline);
+            lastKey = key;
+            keyValid = true;
+            return true;
+        }
+
+        static int Clamp(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+        static Pose PoseFor(AnimState a, out int interval)
+        {
+            Pose p = new Pose();
+            double el = a.T;
+            double f = a.Len > 0 ? el / a.Len : 0;
+            switch (a.Act)
+            {
+                case Act.Lifted:
+                    p.Kind = PoseKind.Lifted;
+                    p.Tail = (float)Math.Sin(a.Clock / 1100.0 * 2 * Math.PI);
+                    interval = 50;
+                    return p;
+
+                case Act.Drop:
+                    if (el < 110) { double q = el / 110; p.OffsetY = (float)(-8 * (1 - q * q)); }
+                    else { double q = Math.Min(1, (el - 110) / (a.Len - 110)); p.Squash = (float)((1 - q) * (1 - q)); }
+                    interval = 30;
+                    return p;
+
+                case Act.Happy:
+                    interval = 30;
+                    return HappyPose(el);
+
+                case Act.Walk:
+                case Act.Run:
+                {
+                    bool run = a.Act == Act.Run;
+                    p.Kind = run ? PoseKind.Run : PoseKind.Walk;
+                    p.Tail = (float)a.GaitPhase;
+                    double realMs = a.GaitPeriod / a.Speed;
+                    interval = run ? Clamp((int)(realMs / 6), 45, 70)    // 한 걸음당 약 6프레임
+                                   : Clamp((int)(realMs / 10), 70, 110); // 한 걸음당 약 10프레임
+                    return p;
+                }
+
+                case Act.Sleep:
+                    p.Kind = PoseKind.Sleep;
+                    p.Breath = (float)((1 - Math.Cos(a.Clock / 4200 * 2 * Math.PI)) / 2);
+                    interval = 250;
+                    return p;
+
+                case Act.Sigh:
+                    p.Kind = PoseKind.Weak;
+                    p.Breath = (float)Math.Sin(Math.PI * f);
+                    interval = 100;
+                    return p;
+                case Act.Weak:
+                    p.Kind = PoseKind.Weak;
+                    interval = 0;
+                    return p;
+
+                case Act.Twitch:
+                    p.Kind = PoseKind.Flop;
+                    p.Tail = (float)Math.Abs(Math.Sin(2 * Math.PI * f));
+                    interval = 80;
+                    return p;
+                case Act.Flop:
+                    p.Kind = PoseKind.Flop;
+                    interval = 0;
+                    return p;
+
+                case Act.Wag:
+                    p.Kind = PoseKind.Sit;
+                    p.Tail = (float)(Math.Sin(el / 650 * 2 * Math.PI) * Math.Sin(Math.PI * f));
+                    interval = 80;
+                    return p;
+                case Act.Tilt:
+                    p.Kind = PoseKind.Sit;
+                    p.Head = (float)(Math.Sin(Math.PI * f) * 12);
+                    interval = 90;
+                    return p;
+                case Act.Stretch:
+                {
+                    p.Kind = PoseKind.Sit;
+                    double s = el < 450 ? el / 450 : (el > a.Len - 450 ? (a.Len - el) / 450 : 1);
+                    s = s * s * (3 - 2 * s);
+                    if (s > 0.08) { p.Kind = PoseKind.Stretch; p.Amount = (float)s; }
+                    interval = 60;
+                    return p;
+                }
+
+                default:
+                    p.Kind = PoseKind.Sit;
+                    interval = 0;   // 정지 상태: 다시 그리지 않음
+                    return p;
+            }
+        }
+
+        static Pose HappyPose(double ms)
+        {
+            Pose p = new Pose();
+            if (ms < 1200)
+            {
+                double a = ms < 350 ? ms / 350 : (ms > 950 ? (1200 - ms) / 250 : 1);
+                if (a > 0.08) { p.Kind = PoseKind.Stretch; p.Amount = (float)a; }
+                else { p.Kind = PoseKind.Sit; p.TailUp = true; }
+            }
+            else if (ms < 2100)
+            {
+                double f = ((ms - 1200) % 450) / 450;
+                p.Kind = PoseKind.Sit; p.TailUp = true;
+                p.OffsetY = (float)(-Math.Sin(Math.PI * f) * 7);
+                if (f > 0.88) p.Squash = (float)((f - 0.88) / 0.12 * 0.5);
+            }
+            else
+            {
+                p.Kind = PoseKind.Sit; p.TailUp = true;
+                p.Tail = (float)(Math.Sin((ms - 2100) / 120 * Math.PI) * 0.5);
+            }
+            return p;
+        }
+
         // ------------------------------------------------------------------ 렌더링
 
         /// <summary>
