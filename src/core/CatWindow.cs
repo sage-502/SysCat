@@ -53,7 +53,7 @@ namespace SysCat
             StartPosition = FormStartPosition.Manual;
             AutoScaleMode = AutoScaleMode.None;
             TopMost = true;
-            Text = "SysCat";
+            Text = Edition.Title;
 
             using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) dpiScale = g.DpiX / 96f;
             renderer = new CatRenderer(ScaleFor(cfg.Size));
@@ -157,7 +157,7 @@ namespace SysCat
             }
             // 최초 실행: 작업표시줄 바로 위, 오른쪽 구석 근처
             Rectangle wa = Screen.PrimaryScreen.WorkingArea;
-            posX = wa.Right - w - (int)(16 * dpiScale);
+            posX = wa.Right - w - (int)((16 + Edition.FirstRunShiftX) * dpiScale);
             posY = wa.Bottom - renderer.GroundPx;
         }
 

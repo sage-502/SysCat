@@ -46,7 +46,8 @@ namespace SysCat
         {
             get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SysCat"); }
         }
-        public static string FilePath { get { return Path.Combine(Dir, "settings.ini"); } }
+        /// <summary>판마다 따로 쓰는 설정 파일 (Smooth: settings.ini, Pixel: settings.pixel.ini).</summary>
+        public static string FilePath { get { return Path.Combine(Dir, Edition.SettingsFile); } }
 
         public Settings Clone() { return (Settings)MemberwiseClone(); }
 
@@ -73,21 +74,32 @@ namespace SysCat
         public static Settings Load()
         {
             Settings s = new Settings();
+            bool seeded = false;
             try
             {
-                if (File.Exists(FilePath))
+                if (File.Exists(FilePath)) s.ReadFile(FilePath);
+                else if (Edition.SeedFrom != null && File.Exists(Path.Combine(Dir, Edition.SeedFrom)))
                 {
-                    foreach (string raw in File.ReadAllLines(FilePath, Encoding.UTF8))
-                    {
-                        int eq = raw.IndexOf('=');
-                        if (eq <= 0 || raw.StartsWith("#")) continue;
-                        s.Set(raw.Substring(0, eq).Trim(), raw.Substring(eq + 1).Trim());
-                    }
+                    // 처음 실행: 다른 판의 설정을 한 번만 복사해 온다. 창 크기가 다르므로 위치는 빼고.
+                    s.ReadFile(Path.Combine(Dir, Edition.SeedFrom));
+                    s.PosX = s.PosY = int.MinValue;
+                    seeded = true;
                 }
             }
             catch (Exception ex) { Log.Error(ex); }
             s.Clamp();
+            if (seeded) s.Save();
             return s;
+        }
+
+        void ReadFile(string path)
+        {
+            foreach (string raw in File.ReadAllLines(path, Encoding.UTF8))
+            {
+                int eq = raw.IndexOf('=');
+                if (eq <= 0 || raw.StartsWith("#")) continue;
+                Set(raw.Substring(0, eq).Trim(), raw.Substring(eq + 1).Trim());
+            }
         }
 
         void Set(string k, string v)
