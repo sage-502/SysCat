@@ -120,8 +120,9 @@ The cat walks and runs where you put it. It does not wander around the screen.
 | While dragged | Held by the scruff; drops and lands when released | unchanged |
 
 ### Priority when states overlap
+When several states apply at once, the one highest in the order wins, separately for pose and color. The default order is below; you can change it in the settings ([section 6](#6-controls-and-settings)).
 - Color: high temperature > low battery > high CPU > high memory > charging > normal
-- Movement: low battery > running > high memory > sleeping > walking > sitting (dragging and the charging hop take over briefly)
+- Movement: low battery > running > high memory > sleeping > walking > sitting (dragging and the charging hop take over briefly, whatever the order)
 
 ### No flicker
 So the cat does not change every time a value blips, SysCat uses averages, separate thresholds for entering and leaving a state, and a minimum time in each state. Reactions therefore appear a few seconds after the actual change. Colors fade over 0.7 seconds.
@@ -158,6 +159,7 @@ The settings window and menus are in Korean. The items are:
 | Reactions on/off | CPU, memory, high temperature, charging, low battery and sleep, each on its own |
 | Thresholds | CPU % to start walking, % to start running, % for the color change, memory %, temperature °C, battery %, minutes until sleep and the CPU limit for sleep |
 | Sampling interval | 3–10 seconds |
+| Priority when states overlap | Click "바꾸기..." (Change) to reorder the 5 poses and 5 colors with ▲▼. Higher in the list wins. Running cannot be moved below walking (the walking condition stays on while running, so the cat would never run). |
 | Start with Windows | See [section 7](#7-start-with-windows) |
 | Hide while a full-screen program runs | Hides during full-screen games, videos, presentations and similar |
 

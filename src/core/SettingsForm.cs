@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -16,6 +16,8 @@ namespace SysCat
         NumericUpDown size, speed, walkThr, runThr, cpuThr, memThr, tempThr, batThr, idleMin, sleepCpu, sample;
         CheckBox outline, enCpu, enMem, enTemp, enCharge, enLowBat, enSleep, autostart, hideFs;
         Button bBase, bCpu, bMem, bTemp, bCharge, bLowBat;
+        Label prioState;
+        string[] motionOrder, colorOrder;
 
         public SettingsForm(Settings settings, int tempStatus, Action<Settings> onApply)
         {
@@ -80,6 +82,12 @@ namespace SysCat
             Row("잠자기", Flow(enSleep, Lbl("입력 없음"), idleMin, Lbl("분 이상, CPU"), sleepCpu, Lbl("% 미만")));
             sample = Num(3, 10);
             Row("수집 간격", Flow(sample, Lbl("초")));
+
+            // 우선순위는 창이 너무 길어지지 않도록 별도의 작은 창에서 바꾼다.
+            Button bPrio = new Button(); bPrio.Text = "바꾸기..."; bPrio.AutoSize = true;
+            bPrio.Click += delegate { OpenPriority(); };
+            prioState = Lbl("");
+            Row("겹칠 때 우선순위", Flow(bPrio, prioState));
 
             // ---- 시스템
             Header("시스템");
@@ -200,6 +208,7 @@ namespace SysCat
             enLowBat.Checked = v.EnableLowBat; batThr.Value = v.LowBat;
             enSleep.Checked = v.EnableSleep; idleMin.Value = v.SleepIdleMin; sleepCpu.Value = v.SleepCpuMax;
             sample.Value = v.SampleSec;
+            motionOrder = v.MotionOrder; colorOrder = v.ColorOrder; ShowPriority();
             hideFs.Checked = v.HideFullscreen;
         }
 
@@ -222,6 +231,7 @@ namespace SysCat
             s.EnableLowBat = enLowBat.Checked; s.LowBat = (int)batThr.Value;
             s.EnableSleep = enSleep.Checked; s.SleepIdleMin = (int)idleMin.Value; s.SleepCpuMax = (int)sleepCpu.Value;
             s.SampleSec = (int)sample.Value;
+            s.MotionOrder = motionOrder; s.ColorOrder = colorOrder;
             s.HideFullscreen = hideFs.Checked;
             s.Clamp();
 
@@ -243,6 +253,149 @@ namespace SysCat
         {
             if (disposing) help.Dispose();
             base.Dispose(disposing);
+        }
+
+        // ------------------------------------------------------------------ 우선순위
+
+        static readonly string[] MotionIds = Settings.DefaultMotionOrder;
+        static readonly string[] MotionNames = { "배터리 부족 → 웅크림", "뛰기 (CPU 사용량 큼)", "메모리 높음 → 늘어짐", "자리 비움 → 잠", "걷기 (CPU 사용량 보통)" };
+        static readonly string[] ColorIds = Settings.DefaultColorOrder;
+        static readonly string[] ColorNames = { "고온", "배터리 부족", "CPU 높음", "메모리 높음", "충전 중" };
+
+        void ShowPriority()
+        {
+            bool def = string.Join(",", motionOrder) == string.Join(",", Settings.DefaultMotionOrder)
+                    && string.Join(",", colorOrder) == string.Join(",", Settings.DefaultColorOrder);
+            prioState.Text = def ? "기본 순서" : "사용자 지정";
+        }
+
+        void OpenPriority()
+        {
+            using (PriorityDialog d = new PriorityDialog(Font, motionOrder, colorOrder))
+            {
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                motionOrder = d.MotionList.Ids; colorOrder = d.ColorList.Ids;
+                ShowPriority();
+            }
+        }
+
+        /// <summary>자세·색상 우선순위를 나란히 바꾸는 작은 창. 확인을 눌러도 설정 창의 확인 전까지는 적용되지 않는다.</summary>
+        sealed class PriorityDialog : Form
+        {
+            public readonly OrderList MotionList, ColorList;
+
+            public PriorityDialog(Font font, string[] motion, string[] color)
+            {
+                Text = Edition.Title + " 우선순위";
+                Font = font;
+                AutoScaleMode = AutoScaleMode.Dpi;
+                FormBorderStyle = FormBorderStyle.FixedDialog;
+                MaximizeBox = false; MinimizeBox = false;
+                StartPosition = FormStartPosition.CenterParent;
+                AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink;
+                ShowInTaskbar = false;
+                TopMost = true;
+
+                MotionList = new OrderList(MotionIds, MotionNames, Settings.FixMotionOrder);
+                ColorList = new OrderList(ColorIds, ColorNames, null);
+                MotionList.Ids = motion; ColorList.Ids = color;
+
+                TableLayoutPanel t = new TableLayoutPanel();
+                t.ColumnCount = 2; t.AutoSize = true; t.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+                t.Padding = new Padding(12, 10, 12, 10);
+                Label hm = Lbl("자세 (위가 먼저)"), hc = Lbl("색상 (위가 먼저)");
+                hm.Font = hc.Font = new Font(font, FontStyle.Bold);
+                t.Controls.Add(hm, 0, 0); t.Controls.Add(hc, 1, 0);
+                MotionList.Panel.Margin = new Padding(0, 0, 20, 0);
+                t.Controls.Add(MotionList.Panel, 0, 1); t.Controls.Add(ColorList.Panel, 1, 1);
+
+                Label hint = Lbl("항목을 고른 뒤 ▲▼로 옮기세요. 처음 해당하는 상태 하나가 보입니다.\n뛰기는 걷기보다 아래로 내릴 수 없습니다 (뛰는 동안에도 걷기 조건이 켜져 있음).");
+                hint.ForeColor = Color.DimGray; hint.Margin = new Padding(2, 10, 2, 0);
+                t.Controls.Add(hint, 0, 2); t.SetColumnSpan(hint, 2);
+
+                Button bDef = new Button(); bDef.Text = "기본 순서"; bDef.AutoSize = true;
+                Button bOk = new Button(); bOk.Text = "확인"; bOk.AutoSize = true; bOk.DialogResult = DialogResult.OK;
+                Button bCancel = new Button(); bCancel.Text = "취소"; bCancel.AutoSize = true; bCancel.DialogResult = DialogResult.Cancel;
+                bDef.Click += delegate { MotionList.Ids = Settings.DefaultMotionOrder; ColorList.Ids = Settings.DefaultColorOrder; };
+                AcceptButton = bOk; CancelButton = bCancel;
+                FlowLayoutPanel buttons = Flow(bDef, Lbl("          "), bOk, bCancel);
+                buttons.Anchor = AnchorStyles.Right; buttons.Margin = new Padding(0, 12, 0, 0);
+                t.Controls.Add(buttons, 0, 3); t.SetColumnSpan(buttons, 2);
+                Controls.Add(t);
+            }
+
+            protected override void OnLoad(EventArgs e)
+            {
+                base.OnLoad(e);
+                MotionList.Fit(); ColorList.Fit();   // 글꼴과 화면 배율이 정해진 뒤 모든 항목이 보이게 크기를 맞춘다
+            }
+        }
+
+        /// <summary>순서를 바꿀 수 있는 목록 (목록 + ▲▼ 버튼). 값은 항목 id 배열.</summary>
+        sealed class OrderList
+        {
+            public readonly FlowLayoutPanel Panel;
+            readonly ListBox box = new ListBox();
+            readonly string[] allIds, names;
+            readonly Func<string[], string[]> fix;   // 허용되지 않는 순서를 바로잡는 규칙 (없으면 null)
+            string[] ids;
+
+            public OrderList(string[] allIds, string[] names, Func<string[], string[]> fix)
+            {
+                this.allIds = allIds; this.names = names; this.fix = fix;
+                ids = allIds;
+                box.IntegralHeight = false;
+                Button up = Arrow("▲", -1), down = Arrow("▼", +1);
+                FlowLayoutPanel arrows = Flow(up, down);
+                arrows.FlowDirection = FlowDirection.TopDown;
+                Panel = Flow(box, arrows);
+                Show(0);
+            }
+
+            public string[] Ids
+            {
+                get { return (string[])ids.Clone(); }
+                set { ids = (string[])value.Clone(); Show(0); }
+            }
+
+            public void Fit()
+            {
+                int w = 0;
+                foreach (object o in box.Items) w = Math.Max(w, TextRenderer.MeasureText(o.ToString(), box.Font).Width);
+                int border = box.Height - box.ClientSize.Height;
+                box.Height = box.ItemHeight * allIds.Length + border;
+                box.Width = w + border + box.ItemHeight;   // 여유: 테두리 + 한 글자쯤
+            }
+
+            Button Arrow(string text, int dir)
+            {
+                Button b = new Button();
+                b.Text = text; b.AutoSize = true; b.MinimumSize = new Size(30, 0);
+                b.Margin = new Padding(4, 0, 0, 2);
+                b.Click += delegate { Move(dir); };
+                return b;
+            }
+
+            void Move(int dir)
+            {
+                int i = box.SelectedIndex, j = i + dir;
+                if (i < 0 || j < 0 || j >= ids.Length) return;
+                string[] next = (string[])ids.Clone();
+                string t = next[i]; next[i] = next[j]; next[j] = t;
+                if (fix != null && string.Join(",", fix(next)) != string.Join(",", next)) { System.Media.SystemSounds.Beep.Play(); return; }
+                ids = next;
+                Show(j);
+            }
+
+            void Show(int select)
+            {
+                box.BeginUpdate();
+                box.Items.Clear();
+                for (int i = 0; i < ids.Length; i++)
+                    box.Items.Add((i + 1) + ". " + names[Array.IndexOf(allIds, ids[i])]);
+                box.EndUpdate();
+                box.SelectedIndex = select;
+            }
         }
     }
 }

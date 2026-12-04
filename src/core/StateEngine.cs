@@ -34,8 +34,9 @@ namespace SysCat
 
     /// <summary>
     /// 측정값 → (움직임, 색상). 둘은 독립적으로 결정되어 동시에 표현된다.
-    /// 색상 우선순위: 고온 > 배터리 부족 > CPU > 메모리 > 충전 > 평상시
-    /// 움직임 우선순위: 배터리 부족 > 뛰기 > 메모리 > 잠 > 걷기 > 평상시
+    /// 우선순위는 설정에서 바꿀 수 있다. 기본값:
+    /// 색상: 고온 > 배터리 부족 > CPU > 메모리 > 충전 > 평상시
+    /// 움직임: 배터리 부족 > 뛰기 > 메모리 > 잠 > 걷기 > 평상시 (뛰기는 항상 걷기보다 앞)
     /// CPU 사용량은 걸음걸이 구간(앉기/걷기/뛰기)을 정하고, 구간 안에서는 GaitSpeed로 속도를 연속 조절한다.
     /// </summary>
     internal sealed class StateEngine
@@ -92,21 +93,48 @@ namespace SysCat
         }
 
         /// <summary>현재 플래그와 활성화 설정으로 움직임/색상을 다시 결정.</summary>
+        /// 우선순위는 설정의 MotionOrder / ColorOrder 순서(앞이 먼저)이며, 처음 켜진 항목 하나가 이긴다.
         public void Resolve(Settings c)
         {
-            if (c.EnableLowBat && LowBat.On) Motion = Motion.Weak;
-            else if (c.EnableCpu && Running.On) Motion = Motion.Run;
-            else if (c.EnableMem && HighMem.On) Motion = Motion.Flop;
-            else if (c.EnableSleep && Sleep.On) Motion = Motion.Sleep;
-            else if (c.EnableCpu && Walking.On) Motion = Motion.Walk;
-            else Motion = Motion.Idle;
+            Motion = Motion.Idle;
+            foreach (string id in c.MotionOrder)
+            {
+                Motion m = MotionFor(id, c);
+                if (m != Motion.Idle) { Motion = m; break; }
+            }
 
-            if (c.EnableTemp && HighTemp.On) Color = CatColor.HighTemp;
-            else if (c.EnableLowBat && LowBat.On) Color = CatColor.LowBattery;
-            else if (c.EnableCpu && HighCpu.On) Color = CatColor.HighCpu;
-            else if (c.EnableMem && HighMem.On) Color = CatColor.HighMem;
-            else if (c.EnableCharge && Charging.On) Color = CatColor.Charging;
-            else Color = CatColor.Normal;
+            Color = CatColor.Normal;
+            foreach (string id in c.ColorOrder)
+            {
+                CatColor k = ColorFor(id, c);
+                if (k != CatColor.Normal) { Color = k; break; }
+            }
+        }
+
+        Motion MotionFor(string id, Settings c)
+        {
+            switch (id)
+            {
+                case "lowbat": return c.EnableLowBat && LowBat.On ? Motion.Weak : Motion.Idle;
+                case "run": return c.EnableCpu && Running.On ? Motion.Run : Motion.Idle;
+                case "mem": return c.EnableMem && HighMem.On ? Motion.Flop : Motion.Idle;
+                case "sleep": return c.EnableSleep && Sleep.On ? Motion.Sleep : Motion.Idle;
+                case "walk": return c.EnableCpu && Walking.On ? Motion.Walk : Motion.Idle;
+            }
+            return Motion.Idle;
+        }
+
+        CatColor ColorFor(string id, Settings c)
+        {
+            switch (id)
+            {
+                case "temp": return c.EnableTemp && HighTemp.On ? CatColor.HighTemp : CatColor.Normal;
+                case "lowbat": return c.EnableLowBat && LowBat.On ? CatColor.LowBattery : CatColor.Normal;
+                case "cpu": return c.EnableCpu && HighCpu.On ? CatColor.HighCpu : CatColor.Normal;
+                case "mem": return c.EnableMem && HighMem.On ? CatColor.HighMem : CatColor.Normal;
+                case "charge": return c.EnableCharge && Charging.On ? CatColor.Charging : CatColor.Normal;
+            }
+            return CatColor.Normal;
         }
 
         /// <summary>현재 걸음걸이 구간 안에서의 속도 0..1 (CPU 평균에 비례).</summary>
