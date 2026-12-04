@@ -138,7 +138,7 @@ Temperature comes from the ACPI thermal zone that Windows exposes. If the comput
 | Action | Result |
 |---|---|
 | Drag and drop | Moves the cat. The position is saved and the cat sits there next time. |
-| Hover and pause | A tooltip shows the current status (CPU, memory, temperature, battery, charging, time since last input). |
+| Hover and pause | A tooltip shows the current status (CPU, memory, temperature, battery, charging, time since last input). If the cat is sitting still, it also tilts its head once (at most once every 8 seconds). In other states such as walking, running or sleeping it does not react, so the status stays visible. |
 | Right-click | Menu (in Korean): 설정... (Settings), 숨기기 (Hide), 종료 (Exit) |
 | After hiding, click the tray icon or run the exe again | The cat comes back. |
 
