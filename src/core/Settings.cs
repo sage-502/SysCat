@@ -37,6 +37,12 @@ namespace SysCat
         public int SleepCpuMax = 15;     // %
         public int SampleSec = 3;        // 초
 
+        // 상태가 겹칠 때의 우선순위(앞이 먼저). 배열은 바꾸지 않고 통째로 교체한다(Clone이 얕은 복사).
+        public static readonly string[] DefaultMotionOrder = { "lowbat", "run", "mem", "sleep", "walk" };
+        public static readonly string[] DefaultColorOrder = { "temp", "lowbat", "cpu", "mem", "charge" };
+        public string[] MotionOrder = DefaultMotionOrder;
+        public string[] ColorOrder = DefaultColorOrder;
+
         public bool HideFullscreen = true;
         public int PosX = int.MinValue, PosY = int.MinValue;
 
@@ -67,9 +73,39 @@ namespace SysCat
             SleepIdleMin = Lim(SleepIdleMin, 1, 240);
             SleepCpuMax = Lim(SleepCpuMax, 1, 100);
             SampleSec = Lim(SampleSec, 3, 10);
+            MotionOrder = FixMotionOrder(Order(MotionOrder, DefaultMotionOrder));
+            ColorOrder = Order(ColorOrder, DefaultColorOrder);
         }
 
         static int Lim(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+        /// <summary>알 수 없는 항목과 중복을 버리고, 빠진 항목은 기본 순서대로 뒤에 붙인다.</summary>
+        static string[] Order(string[] v, string[] all)
+        {
+            System.Collections.Generic.List<string> r = new System.Collections.Generic.List<string>();
+            if (v != null)
+                foreach (string x in v)
+                {
+                    string t = x == null ? "" : x.Trim().ToLowerInvariant();
+                    if (Array.IndexOf(all, t) >= 0 && !r.Contains(t)) r.Add(t);
+                }
+            foreach (string t in all) if (!r.Contains(t)) r.Add(t);
+            return r.ToArray();
+        }
+
+        /// <summary>
+        /// 뛰는 동안에도 걷기 조건이 켜져 있으므로, 걷기가 뛰기보다 앞에 오면 영영 뛰지 않는다.
+        /// 그런 순서는 뛰기를 걷기 바로 앞으로 옮겨 바로잡는다.
+        /// </summary>
+        public static string[] FixMotionOrder(string[] v)
+        {
+            int w = Array.IndexOf(v, "walk"), r = Array.IndexOf(v, "run");
+            if (w < 0 || r < 0 || r < w) return v;
+            System.Collections.Generic.List<string> l = new System.Collections.Generic.List<string>(v);
+            l.RemoveAt(r);
+            l.Insert(w, "run");
+            return l.ToArray();
+        }
 
         public static Settings Load()
         {
@@ -131,6 +167,8 @@ namespace SysCat
                 case "SleepIdleMin": SleepIdleMin = I(v, SleepIdleMin); break;
                 case "SleepCpuMax": SleepCpuMax = I(v, SleepCpuMax); break;
                 case "SampleSec": SampleSec = I(v, SampleSec); break;
+                case "MotionOrder": MotionOrder = v.Split(','); break;
+                case "ColorOrder": ColorOrder = v.Split(','); break;
                 case "HideFullscreen": HideFullscreen = B(v, HideFullscreen); break;
                 case "PosX": PosX = I(v, PosX); break;
                 case "PosY": PosY = I(v, PosY); break;
@@ -152,6 +190,7 @@ namespace SysCat
                 W(sb, "EnableCharge", EnableCharge); W(sb, "EnableLowBat", EnableLowBat); W(sb, "EnableSleep", EnableSleep);
                 W(sb, "WalkStart", WalkStart); W(sb, "RunStart", RunStart); W(sb, "CpuHigh", CpuHigh); W(sb, "MemHigh", MemHigh); W(sb, "TempHigh", TempHigh); W(sb, "LowBat", LowBat);
                 W(sb, "SleepIdleMin", SleepIdleMin); W(sb, "SleepCpuMax", SleepCpuMax); W(sb, "SampleSec", SampleSec);
+                W(sb, "MotionOrder", string.Join(",", MotionOrder)); W(sb, "ColorOrder", string.Join(",", ColorOrder));
                 W(sb, "HideFullscreen", HideFullscreen);
                 if (HasPosition) { W(sb, "PosX", PosX); W(sb, "PosY", PosY); }
 

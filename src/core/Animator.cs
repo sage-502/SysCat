@@ -74,6 +74,24 @@ namespace SysCat
             nextEvent = animT + 1000 + rng.NextDouble() * 2000;
         }
 
+        int lastNoticeTick;
+        bool noticed;
+
+        /// <summary>
+        /// 마우스가 고양이 위에 잠시 머물렀을 때(호버): 앉아서 가만히 있으면 고개를 한 번 갸웃한다.
+        /// 상태 표현을 덮지 않도록 앉아 있을 때만, 다른 행동 중이 아닐 때만, 실제 시간 8초에 한 번까지.
+        /// tick은 Environment.TickCount. 반응했으면 true.
+        /// </summary>
+        public bool Notice(int tick)
+        {
+            if (motion != Motion.Idle || seq != Seq.None) return false;
+            if (noticed && unchecked(tick - lastNoticeTick) < 8000) return false;
+            noticed = true;
+            lastNoticeTick = tick;
+            StartSeq(Seq.Tilt, 1600);
+            return true;
+        }
+
         /// <summary>드래그 시작: 진행 중인 시퀀스를 끊는다.</summary>
         public void CancelSequence() { seq = Seq.None; }
 

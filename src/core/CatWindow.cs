@@ -258,7 +258,9 @@ namespace SysCat
         protected override void OnMouseHover(EventArgs e)
         {
             base.OnMouseHover(e);
-            if (!dragging) UpdateTip(true);
+            if (dragging) return;
+            UpdateTip(true);
+            if (anim.Notice(Environment.TickCount)) KickAnim();   // 앉아 있으면 고개를 한 번 갸웃
         }
 
         protected override void OnMouseLeave(EventArgs e)
