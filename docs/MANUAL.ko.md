@@ -87,7 +87,7 @@ git이 없으면 GitHub 페이지의 **Code → Download ZIP**으로 받아 압�
 - `dist\SysCat.smooth.exe`
 - `dist\SysCat.pixel.exe`
 
-하나만 만들려면 `-Target smooth` 또는 `-Target pixel`을 붙입니다.
+하나만 만들려면 `-Target smooth` 또는 `-Target pixel`을 붙입니다. `dist`의 exe로 고양이가 실행 중이면 빌드가 멈추고 알려 주니, 고양이를 종료(우클릭 → 종료)한 뒤 다시 빌드하세요.
 
 ### 실행
 1. 원하는 exe를 원하는 폴더(예: `%LOCALAPPDATA%\SysCat`)에 복사합니다. `dist` 폴더에서 바로 실행해도 됩니다.
@@ -204,7 +204,7 @@ git이 없으면 GitHub 페이지의 **Code → Download ZIP**으로 받아 압�
 ## 9. 성능과 개인정보
 
 ### 성능
-아래는 이 PC(Intel Core 7 150U, 논리 프로세서 12개, Windows 11, 전원 연결)에서 크기 48로 잰 값입니다. CPU는 전체 CPU 대비 비율입니다.
+아래는 v2.0.0을 한 PC(Intel Core 7 150U, 논리 프로세서 12개, Windows 11, 전원 연결)에서 크기 48로 잰 값입니다. CPU는 전체 CPU 대비 비율입니다. 그 뒤에 추가한 우선순위 설정과 마우스 반응은 따로 다시 재지 않았습니다. 상태를 판단하는 비교 횟수는 같고, 마우스 반응은 마우스를 올렸을 때만 동작합니다.
 
 | 상태 | Smooth | Pixel | 참고: v1.0.0 |
 |---|---|---|---|
@@ -215,7 +215,7 @@ git이 없으면 GitHub 페이지의 **Code → Download ZIP**으로 받아 압�
 | 숨김 | 0.001% | 0% | 0% |
 
 - 메모리(Private Bytes)는 안정된 뒤 약 18~19 MB입니다. 시작 직후에는 작업 집합이 약 36~41 MB였다가, 시작 10초 뒤 쓰지 않는 메모리를 Windows에 돌려주어 4~16 MB로 줄어듭니다.
-- 실행 파일 크기는 Smooth 59,904 bytes, Pixel 62,464 bytes입니다.
+- 실행 파일 크기는 Smooth 65,536 bytes, Pixel 68,096 bytes입니다(측정한 v2.0.0은 59,904 / 62,464 bytes).
 - 15분 동안 연속으로 뛰게 했을 때 GDI/USER 개체 수는 늘지 않았습니다. Smooth의 메모리는 처음 10분 동안 약 4.5 MB 늘었다가 멈췄습니다. 더 긴 시간은 확인하지 못했습니다.
 
 측정 환경과 방법, 전체 결과는 [BENCHMARK.md](BENCHMARK.md)(한국어)에 있습니다.

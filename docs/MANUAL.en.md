@@ -87,7 +87,7 @@ The build creates two files in the `dist` folder:
 - `dist\SysCat.smooth.exe`
 - `dist\SysCat.pixel.exe`
 
-To build only one, add `-Target smooth` or `-Target pixel`.
+To build only one, add `-Target smooth` or `-Target pixel`. If a cat is running from the exe in `dist`, the build stops and tells you; exit the cat (right-click → 종료) and build again.
 
 ### Run
 1. Copy the exe you want to any folder (for example `%LOCALAPPDATA%\SysCat`). Running it straight from `dist` also works.
@@ -206,7 +206,7 @@ Nothing else is left in the registry besides the autostart values. The `%APPDATA
 ## 9. Performance and privacy
 
 ### Performance
-These numbers were measured on one PC (Intel Core 7 150U, 12 logical processors, Windows 11, on AC power) at size 48. CPU is the share of the whole CPU.
+These numbers were measured for v2.0.0 on one PC (Intel Core 7 150U, 12 logical processors, Windows 11, on AC power) at size 48. CPU is the share of the whole CPU. The priority setting and the hover reaction added later were not measured again. State selection does the same number of checks, and the hover reaction only runs when the mouse rests on the cat.
 
 | State | Smooth | Pixel | For reference: v1.0.0 |
 |---|---|---|---|
@@ -217,7 +217,7 @@ These numbers were measured on one PC (Intel Core 7 150U, 12 logical processors,
 | Hidden | 0.001% | 0% | 0% |
 
 - Memory (private bytes) settles at about 18–19 MB. Right after start the working set is about 36–41 MB; 10 seconds later SysCat returns unused memory to Windows and it drops to 4–16 MB.
-- Exe size: Smooth 59,904 bytes, Pixel 62,464 bytes.
+- Exe size: Smooth 65,536 bytes, Pixel 68,096 bytes (the measured v2.0.0 was 59,904 / 62,464 bytes).
 - Running continuously for 15 minutes, the GDI/USER object counts did not grow. Smooth's memory grew by about 4.5 MB in the first 10 minutes and then stopped growing. Longer runs were not checked.
 
 The test environment, method and full results are in [BENCHMARK.md](BENCHMARK.md) (Korean).
