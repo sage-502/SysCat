@@ -293,6 +293,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1 -Target pixel   # Pixel만
 ```
 
 - 각 대상은 `src/core/*.cs` + `src/<대상>/*.cs`만 컴파일해서 `dist/SysCat.<대상>.exe` 하나를 만듭니다.
+- 만들 exe가 실행 중이면 컴파일하기 전에 멈추고, 고양이를 종료하라고 알립니다. Roslyn은 덮어쓸 수 없는 출력 파일을 숨김 파일로 이름을 바꿔 치우기 때문에, 그대로 두면 `dist`에서 exe가 사라진 것처럼 보입니다.
 - .NET SDK가 있으면 SDK의 Roslyn 컴파일러를, 없거나 `-Legacy`를 주면 Windows에 기본 포함된 `csc.exe`(C# 5)를 씁니다. 소스는 C# 5 문법만 써서 두 방식 모두 경고 없이 빌드됩니다.
 - 참조는 Windows 기본 .NET Framework 4.x 어셈블리 4개(mscorlib, System, System.Drawing, System.Windows.Forms)뿐입니다. NuGet이나 인터넷이 필요 없습니다.
 - 32비트 우선(AnyCPU 32-bit preferred)으로 빌드해 포인터 크기만큼 메모리를 줄였습니다.

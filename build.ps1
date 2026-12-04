@@ -26,6 +26,11 @@ if ($roslyn) { Write-Host "Roslyn: $($roslyn.FullName)" } else { Write-Host "csc
 function Build-Target([string]$name) {
     $files = @(Get-ChildItem (Join-Path $src 'core'), (Join-Path $src $name) -Filter *.cs | ForEach-Object { $_.FullName })
     $exe = Join-Path $out "SysCat.$name.exe"
+    # 실행 중인 exe는 덮어쓸 수 없다. Roslyn은 이때 기존 파일을 숨김 파일로 이름을 바꿔 치우므로, 미리 멈춘다.
+    if (Test-Path $exe) {
+        try { [IO.File]::Open($exe, 'Open', 'ReadWrite', 'None').Close() }
+        catch { throw "SysCat.$name.exe가 실행 중이라 빌드할 수 없습니다. 고양이를 종료(우클릭 → 종료)한 뒤 다시 빌드하세요." }
+    }
     $cscArgs = @(
         '/nologo', '/noconfig', '/nostdlib+', '/target:winexe', '/platform:anycpu32bitpreferred',
         '/optimize+', '/unsafe', '/debug-', '/warn:4',
