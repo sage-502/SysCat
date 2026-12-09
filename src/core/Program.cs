@@ -33,6 +33,8 @@ namespace SysCat
                     return 0;
                 }
 
+                Autostart.Repair();
+
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
