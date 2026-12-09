@@ -51,6 +51,52 @@ namespace SysCat
                 else if (k.GetValue(ValueName) != null) k.DeleteValue(ValueName, false);
             }
         }
+
+        /// <summary>
+        /// 등록된 항목이 이 exe가 아닌 낡은 경로를 가리키면 지금 exe로 고친다. 시작할 때 한 번 부른다.
+        /// Smooth는 v1(SysCat.exe)과 항목 이름이 같아서, v1에서 올라온 사용자는 부팅 때 옛 v1이 뜨고
+        /// 설정 창 체크박스는 이름만 보므로 켜진 것처럼 보였다.
+        /// 고치는 경우: 가리키는 파일이 없거나(폴더를 옮김), 같은 폴더의 다른 파일(옛 이름)일 때.
+        /// 다른 폴더에 있는 다른 사본이 실행되었을 때는 사용자의 등록을 건드리지 않는다.
+        /// 자동 실행이 꺼져 있으면(항목 없음) 아무것도 하지 않는다.
+        /// </summary>
+        public static void Repair()
+        {
+            try
+            {
+                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(Key, true))
+                {
+                    if (k == null) return;
+                    string v = k.GetValue(ValueName) as string;
+                    if (v == null) return;
+                    string target = TargetOf(v), self = Application.ExecutablePath;
+                    if (target.Length > 0 && string.Equals(Full(target), Full(self), StringComparison.OrdinalIgnoreCase)) return;
+                    bool missing = target.Length == 0 || !File.Exists(target);
+                    bool sameDir = !missing && string.Equals(Full(Path.GetDirectoryName(target)),
+                        Full(Path.GetDirectoryName(self)), StringComparison.OrdinalIgnoreCase);
+                    if (missing || sameDir) k.SetValue(ValueName, Command);
+                }
+            }
+            catch (Exception ex) { Log.Error(ex); }
+        }
+
+        /// <summary>Run 값에서 실행 파일 경로만 꺼낸다 ("경로" 인수 / 경로).</summary>
+        internal static string TargetOf(string v)
+        {
+            v = v.Trim();
+            if (v.StartsWith("\""))
+            {
+                int end = v.IndexOf('"', 1);
+                return end > 1 ? v.Substring(1, end - 1) : "";
+            }
+            int sp = v.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
+            return sp > 0 ? v.Substring(0, sp + 4) : v;
+        }
+
+        static string Full(string p)
+        {
+            try { return Path.GetFullPath(p).TrimEnd('\\'); } catch (Exception) { return p; }
+        }
     }
 
     /// <summary>

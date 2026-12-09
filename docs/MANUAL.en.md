@@ -177,8 +177,9 @@ Turning on "Start with Windows" in the settings window registers the path of the
 | Pixel | `SysCat.pixel` |
 
 - The editions never touch each other's autostart value. Turn on both and both start with Windows.
-- If you move the exe after turning autostart on, turn it off and on again in the settings so the new path is registered.
-- If you turned on autostart in the original SysCat, the `SysCat` value may still point to the old `SysCat.exe`. Turn autostart off and on again in Smooth's settings to point it to Smooth.
+- If you move the exe after turning autostart on, run the moved exe once yourself. When the cat starts and the registered file no longer exists, it rewrites the value with its current path.
+- If you turned on autostart in the original SysCat, the `SysCat` value may still point to the old `SysCat.exe`. Run Smooth once from the same folder and it rewrites the value to point to Smooth. If Smooth is in a different folder, turn autostart off and on again in Smooth's settings.
+- Running another copy from a different folder does not change the existing value.
 
 ---
 
@@ -217,7 +218,7 @@ These numbers were measured for v2.0.0 on one PC (Intel Core 7 150U, 12 logical 
 | Hidden | 0.001% | 0% | 0% |
 
 - Memory (private bytes) settles at about 18–19 MB. Right after start the working set is about 36–41 MB; 10 seconds later SysCat returns unused memory to Windows and it drops to 4–16 MB.
-- Exe size: Smooth 65,536 bytes, Pixel 68,096 bytes (the measured v2.0.0 was 59,904 / 62,464 bytes).
+- Exe size: Smooth 66,048 bytes, Pixel 68,608 bytes (the measured v2.0.0 was 59,904 / 62,464 bytes).
 - Running continuously for 15 minutes, the GDI/USER object counts did not grow. Smooth's memory grew by about 4.5 MB in the first 10 minutes and then stopped growing. Longer runs were not checked.
 
 The test environment, method and full results are in [BENCHMARK.md](BENCHMARK.md) (Korean).
